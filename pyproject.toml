@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wildfire-alert"
+version = "0.1.0"
+description = "Forest fire advisory and warning detector based on JMA AMeDAS data."
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.0",
+	"certifi>=2024.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
