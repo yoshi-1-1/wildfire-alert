@@ -1,8 +1,14 @@
 """CLI entry point for running wildfire advisory/warning checks."""
 
+import argparse
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from urllib.error import URLError
+
+from pydantic import ValidationError
+
+from wildfire_alert.config import load_config
 from wildfire_alert.evaluator import (
     evaluate_wildfire_alert,
     get_nara_wide_area_criteria,
@@ -31,6 +37,28 @@ LEVEL_LABELS: dict[AlertLevel, str] = {
     AlertLevel.ADVISORY: "林野火災注意報 (ADVISORY)",
     AlertLevel.WARNING: "林野火災警報 (WARNING)",
 }
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(
+        prog="wildfire-alert",
+        description="気象庁アメダス・注意報データを用いた林野火災注意報・警報の判定ツール",
+    )
+    parser.add_argument(
+        "-c",
+        "--config",
+        type=Path,
+        default=None,
+        help="自治体設定JSONファイルのパス（例: configs/nara.json）。省略時は奈良県広域消防組合デフォルト",
+    )
+    parser.add_argument(
+        "--history",
+        type=Path,
+        default=Path("data/precip_history.json"),
+        help="過去降水量キャッシュJSONの保存先パス（デフォルト: data/precip_history.json）",
+    )
+    return parser.parse_args(argv)
 
 
 def run_evaluation(
@@ -102,16 +130,35 @@ def format_report(
             f"{LEVEL_LABELS[res.level]} -> {reasons_str}"
         )
 
+    lines.append("")
+    lines.append("出典: 気象庁ホームページ（気象庁データを加工して作成）")
+
     return "\n".join(lines)
 
 
-def main() -> int:
-    """Execute the default Nara Wide-Area wildfire alert check."""
-    criteria = get_nara_wide_area_criteria()
-    stations = get_nara_station_configs()
+def main(argv: Sequence[str] | None = None) -> int:
+    """Execute wildfire alert evaluation from CLI options or default preset."""
+    args = parse_args(argv)
+
+    if args.config is not None:
+        try:
+            app_config = load_config(args.config)
+        except OSError as exc:
+            print(f"[ERROR] 設定ファイルの読み込みに失敗しました: {exc}")
+            return 1
+        except ValidationError as exc:
+            print(f"[ERROR] 設定ファイルの形式が不正です:\n{exc}")
+            return 1
+        criteria = app_config.to_alert_criteria()
+        stations = app_config.to_station_configs()
+    else:
+        criteria = get_nara_wide_area_criteria()
+        stations = get_nara_station_configs()
 
     try:
-        observed_at, results = run_evaluation(criteria, stations)
+        observed_at, results = run_evaluation(
+            criteria, stations, history_path=args.history
+        )
     except URLError as exc:
         print(f"[ERROR] 気象庁データの取得に失敗しました: {exc}")
         return 1

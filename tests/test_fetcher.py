@@ -54,8 +54,8 @@ def test_precipitation_history_missing_returns_none(tmp_path: Path) -> None:
 
 
 def test_parse_jma_daily_html() -> None:
-    """Verify HTML table extraction handles numeric, trace (--), and markers."""
-    sample_html = """
+    """Verify HTML table extraction handles kansho and amedas columns."""
+    kansho_html = """
     <table>
       <tr><td>1</td><td>1010</td><td>1015</td><td>0.0</td></tr>
       <tr><td>2</td><td>1012</td><td>1016</td><td>--</td></tr>
@@ -63,8 +63,27 @@ def test_parse_jma_daily_html() -> None:
       <tr><td>4</td><td>1009</td><td>1013</td><td>×</td></tr>
     </table>
     """
-    parsed = parse_jma_daily_html(sample_html)
-    assert parsed == {1: 0.0, 2: 0.0, 3: 12.5, 4: 0.0}
+    assert parse_jma_daily_html(kansho_html, is_kansho=True) == {
+        1: 0.0,
+        2: 0.0,
+        3: 12.5,
+        4: 0.0,
+    }
+
+    amedas_html = """
+    <table>
+      <tr><td>1</td><td>0.0</td><td>15.2</td></tr>
+      <tr><td>2</td><td>--</td><td>14.8</td></tr>
+      <tr><td>3</td><td>8.5]</td><td>13.0</td></tr>
+      <tr><td>4</td><td>///</td><td>12.1</td></tr>
+    </table>
+    """
+    assert parse_jma_daily_html(amedas_html, is_kansho=False) == {
+        1: 0.0,
+        2: 0.0,
+        3: 8.5,
+        4: 0.0,
+    }
 
 
 def test_parse_active_advisories() -> None:

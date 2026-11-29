@@ -4,18 +4,26 @@ from datetime import date, datetime, timedelta, timezone
 import json
 from pathlib import Path
 import re
+import ssl
 import time
 from typing import Any
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from pydantic import BaseModel, Field
-from wildfire_alert.models import WeatherObservation
-import ssl
+
 import certifi
+from pydantic import BaseModel, Field
+
+from wildfire_alert.models import WeatherObservation
 
 JST = timezone(timedelta(hours=9))
 JMA_BOSAI_URL = "https://www.jma.go.jp/bosai"
 JMA_PAST_URL = "https://www.data.jma.go.jp/stats/etrn/view/daily_a1.php"
-USER_AGENT = "wildfire-alert-oss/0.1.0 (contact: github.com/yoshi-1-1)"
+USER_AGENT = (
+    "wildfire-alert/0.1.0 (+https://github.com/yoshi-1-1/wildfire-alert)"
+)
+
+# 同一実行プロセス内の重複HTTPリクエストを防ぐメモリキャッシュ
+_URL_CACHE: dict[str, str] = {}
 
 
 class StationConfig(BaseModel):
@@ -107,7 +115,9 @@ class PrecipitationHistoryStore:
     def save(self) -> None:
         """Persist accumulated daily precipitation to disk."""
         self.file_path.parent.mkdir(parents=True, exist_ok=True)
-        serialized = json.dumps(self.data, ensure_ascii=False, indent=2, sort_keys=True)
+        serialized = json.dumps(
+            self.data, ensure_ascii=False, indent=2, sort_keys=True
+        )
         self.file_path.write_text(serialized, encoding="utf-8")
 
     def update_daily(self, station_id: str, target_date: date, mm: float) -> None:
@@ -141,19 +151,51 @@ class PrecipitationHistoryStore:
         return round(total, 1)
 
 
-def _fetch_text(url: str, timeout: float = 10.0) -> str:
-    """Fetch raw UTF-8 text from a URL with an explicit User-Agent."""
+def clear_url_cache() -> None:
+    """Clear in-memory HTTP response cache."""
+    _URL_CACHE.clear()
+
+
+def _fetch_text(
+    url: str,
+    timeout: float = 10.0,
+    max_retries: int = 3,
+    use_cache: bool = True,
+) -> str:
+    """Fetch raw UTF-8 text with User-Agent, in-memory cache, and retries."""
+    if use_cache and url in _URL_CACHE:
+        return _URL_CACHE[url]
+
     req = Request(url, headers={"User-Agent": USER_AGENT})
     context = ssl.create_default_context(cafile=certifi.where())
-    with urlopen(req, timeout=timeout, context=context) as resp:
-        raw_bytes: bytes = resp.read()
-        return raw_bytes.decode("utf-8")
+
+    last_exc: Exception | None = None
+    for attempt in range(max_retries):
+        try:
+            with urlopen(req, timeout=timeout, context=context) as resp:
+                raw_bytes: bytes = resp.read()
+                text = raw_bytes.decode("utf-8")
+                if use_cache:
+                    _URL_CACHE[url] = text
+                return text
+        except HTTPError as exc:
+            last_exc = exc
+            if exc.code not in (429, 500, 502, 503, 504):
+                raise
+        except URLError as exc:
+            last_exc = exc
+
+        if attempt < max_retries - 1:
+            time.sleep(1.5 * (attempt + 1))
+
+    assert last_exc is not None
+    raise last_exc
 
 
 def fetch_latest_amedas_time() -> datetime:
     """Fetch the latest available AMeDAS observation timestamp."""
     url = f"{JMA_BOSAI_URL}/amedas/data/latest_time.txt"
-    raw = _fetch_text(url).strip()
+    raw = _fetch_text(url, use_cache=False).strip()
     return datetime.fromisoformat(raw)
 
 
@@ -203,7 +245,14 @@ def parse_jma_daily_html(html: str, is_kansho: bool = False) -> dict[int, float]
         if len(cells) <= precip_col or not cells[0].isdigit():
             continue
         day = int(cells[0])
-        precip_str = cells[precip_col].replace(")", "").replace("]", "").strip()
+        precip_str = (
+            cells[precip_col]
+            .replace(")", "")
+            .replace("]", "")
+            .replace("#", "")
+            .replace("*", "")
+            .strip()
+        )
         if precip_str in ("--", "", "×", "///"):
             results[day] = 0.0
         else:
@@ -238,6 +287,7 @@ def backfill_precipitation_history(
             f"{endpoint}?prec_no={config.prec_no}"
             f"&block_no={config.block_no}&year={year}&month={month}&day=&view="
         )
+        was_cached = url in _URL_CACHE
         html = _fetch_text(url)
         daily_map = parse_jma_daily_html(html, is_kansho=is_kansho)
         for day_num, mm in daily_map.items():
@@ -247,7 +297,8 @@ def backfill_precipitation_history(
                 continue
             if target_d < base_date:
                 store.update_daily(config.station_id, target_d, mm)
-        time.sleep(0.5)
+        if not was_cached:
+            time.sleep(1.0)
 
     store.save()
 
