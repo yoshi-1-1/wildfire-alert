@@ -1,5 +1,7 @@
 # wildfire-alert
 
+[![CI](https://github.com/yoshi-1-1/wildfire-alert/actions/workflows/ci.yml/badge.svg)](https://github.com/yoshi-1-1/wildfire-alert/actions/workflows/ci.yml)
+
 気象庁の防災情報JSONおよび過去気象データ（アメダス・官署）を取得し、各自治体（消防本部等）の条例基準に基づいて**林野火災注意報・林野火災警報**の発令基準到達状況を判定するオープンソースのCLIツールです。
 
 総務省消防庁が示すモデル基準に準拠した標準テンプレート（`configs/standard_template.json`）と自治体別設定ファイル（`configs/*.json`）を備えており、発令期間・降水量・乾燥／強風注意報の連動条件・対象観測所をJSONで定義することで、全国の自治体基準に柔軟に対応できます。
