@@ -24,6 +24,7 @@
   - 国（総務省消防庁）モデル基準に準拠した標準テンプレート（`configs/standard_template.json`）を同梱
   - 自治体ごとの発令期間・降水量閾値（前3日・前30日・当日除外）・乾燥／強風注意報の連動条件・複数区域の観測所構成をJSONで柔軟に管理
 - **30日降水量履歴の自動補完とローカルキャッシュ**: 初回実行時に気象庁の過去統計表から不足分を取得し、ローカルJSON（`data/precip_history.json`）へ蓄積して次回以降の通信量を最小化
+- **Webhook 自動通知連携 (`--webhook-url`)**: 注意報・警報の基準到達時に、Discord・Slack・ntfy.sh や汎用 JSON Webhook へ判定レポートを自動送信（`.env` または環境変数 `WILDFIRE_WEBHOOK_URL` に対応）
 - **サーバー負荷への配慮**: 同一実行プロセス内のURLメモリキャッシュ、指数バックオフ付きリトライ、アクセス間隔制御（`1.0s`）、明示的な `User-Agent` ヘッダを実装
 
 ---
@@ -42,12 +43,14 @@
 Python 3.11 以上が必要です。
 
 ```bash
-git clone [https://github.com/yoshi-1-1/wildfire-alert.git](https://github.com/yoshi-1-1/wildfire-alert.git)
+git clone https://github.com/yoshi-1-1/wildfire-alert.git
 cd wildfire-alert
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 ```
+
+*(※ macOS で公式インストーラ版 Python を使用している場合は、HTTPS 通信時の SSL 証明書エラーを防ぐため初回のみ `"/Applications/Python 3.15/Install Certificates.command"` を実行してください)*
 
 ---
 
@@ -75,6 +78,30 @@ PYTHONPATH=src python3 -m wildfire_alert.main --config configs/nara.json
 | :--- | --- | --- |
 | `-c`, `--config <PATH>` | 自治体設定JSONファイルのパス | 省略時は奈良県広域消防組合プリセット |
 | `--history <PATH>` | 過去降水量キャッシュJSONの保存先 | `data/precip_history.json` |
+| `--webhook-url <URL>` | 通知先Webhook URL（Discord / Slack / ntfy.sh / 汎用JSON） | 環境変数 `WILDFIRE_WEBHOOK_URL` |
+| `--notify-all` | 全区域が発令なし（`NORMAL`）の場合でも通知を送信 | 指定時のみ有効（デフォルトは発令時のみ通知） |
+
+### 4. Webhook 通知を有効にする（Discord / Slack / ntfy.sh）
+
+いずれかの区域で **林野火災注意報（ADVISORY）** または **林野火災警報（WARNING）** の基準に到達した際、指定した Webhook URL へ判定レポートを自動送信できます。
+
+1. テンプレートをコピーして `.env` を作成し、発行した Webhook URL を記入します（`.env` は `.gitignore` で除外されています）。
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   ```env
+   WILDFIRE_WEBHOOK_URL="https://discord.com/api/webhooks/your_id/your_token"
+   ```
+
+2. 通常の判定コマンドを実行すると、基準到達時のみ自動で通知が送信されます（発令なし時の疎通確認には `--notify-all` を付与します）。
+
+   ```bash
+   PYTHONPATH=src python3 -m wildfire_alert.main --config configs/nara.json --notify-all
+   ```
+
+   *(※ CLI引数 `--webhook-url` を指定した場合は `.env` や環境変数より優先されます)*
 
 ---
 
@@ -124,11 +151,9 @@ cp configs/standard_template.json configs/my_municipality.json
 
 ## 今後の開発予定 (Roadmap)
 
-現在は各自治体の条例基準を判定するCLIコア機能の実装を完了しており、今後は現場での運用利便性をさらに高めるため、以下の機能拡張を予定しています。
-
-- **Webダッシュボード機能**: 複数観測所の降水量推移（前3日・前30日累積値）や注意報・警報の判定ステータスをブラウザ上で一覧・可視化できるUIの提供
-- **自動通知機能**: 発令基準に到達・接近した際、Slack・LINE・メール等へ自動でアラートを配信する連携機能
-- **対応自治体プリセットの拡充**: 全国の消防本部・自治体ごとの火災予防条例基準に対応したサンプル設定ファイル（`configs/*.json`）の追加
+- [x] **自動通知機能（Webhook 連携）**: 発令基準到達時に Discord・Slack・ntfy.sh 等へ自動でアラートレポートを配信する連携機能
+- [ ] **Webダッシュボード機能**: 複数観測所の降水量推移（前3日・前30日累積値）や注意報・警報の判定ステータスをブラウザ上で一覧・可視化できるUIの提供
+- [ ] **対応自治体プリセットの拡充**: 全国の消防本部・自治体ごとの火災予防条例基準に対応したサンプル設定ファイル（`configs/*.json`）の追加
 
 ---
 
