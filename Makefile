@@ -3,7 +3,7 @@ PYTHON = $(VENV)/bin/python
 PIP = $(VENV)/bin/pip
 CONFIG = configs/nara.json
 
-.PHONY: install run test lint clean fclean re
+.PHONY: install run debug test lint clean fclean re
 
 # 1. 仮想環境の作成と編集可能モードでの一括インストール
 install: $(VENV)/bin/activate
@@ -16,7 +16,11 @@ $(VENV)/bin/activate: pyproject.toml
 
 # 2. 判定プログラムの実行（デフォルトは奈良県広域の設定ファイルを使用）
 run: install
-	$(PYTHON) -m wildfire_alert --config $(CONFIG)
+	$(PYTHON) -m wildfire_alert.main --config $(CONFIG)
+
+# 2.5 デバッガ(pdb)付きで実行
+debug: install
+	$(PYTHON) -m pdb -m wildfire_alert.main --config $(CONFIG)
 
 # 3. ユニットテストの実行
 test: install
