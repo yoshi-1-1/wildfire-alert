@@ -28,35 +28,35 @@
     },
     {
       "zone_name": "北部区域",
-      "station_id": "64186",
+      "station_id": "64041",
       "station_name": "針",
       "block_no": "0630",
       "warning_area_code": "290010"
     },
     {
       "zone_name": "北部区域",
-      "station_id": "64251",
+      "station_id": "64101",
       "station_name": "大宇陀",
       "block_no": "0633",
       "warning_area_code": "290010"
     },
     {
       "zone_name": "南部区域",
-      "station_id": "64306",
+      "station_id": "64127",
       "station_name": "五條",
       "block_no": "0635",
       "warning_area_code": "290020"
     },
     {
       "zone_name": "南部区域",
-      "station_id": "64396",
+      "station_id": "64206",
       "station_name": "上北山",
       "block_no": "0957",
       "warning_area_code": "290020"
     },
     {
       "zone_name": "南部区域",
-      "station_id": "64416",
+      "station_id": "64227",
       "station_name": "風屋",
       "block_no": "1228",
       "warning_area_code": "290020"

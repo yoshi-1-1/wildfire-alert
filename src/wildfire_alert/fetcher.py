@@ -52,7 +52,7 @@ def get_nara_station_configs() -> list[StationConfig]:
         ),
         StationConfig(
             zone_name="北部区域",
-            station_id="64186",
+            station_id="64041",
             station_name="針",
             prefecture_code="290000",
             warning_area_code="290010",
@@ -61,7 +61,7 @@ def get_nara_station_configs() -> list[StationConfig]:
         ),
         StationConfig(
             zone_name="北部区域",
-            station_id="64251",
+            station_id="64101",
             station_name="大宇陀",
             prefecture_code="290000",
             warning_area_code="290010",
@@ -70,7 +70,7 @@ def get_nara_station_configs() -> list[StationConfig]:
         ),
         StationConfig(
             zone_name="南部区域",
-            station_id="64306",
+            station_id="64127",
             station_name="五條",
             prefecture_code="290000",
             warning_area_code="290020",
@@ -79,7 +79,7 @@ def get_nara_station_configs() -> list[StationConfig]:
         ),
         StationConfig(
             zone_name="南部区域",
-            station_id="64396",
+            station_id="64206",
             station_name="上北山",
             prefecture_code="290000",
             warning_area_code="290020",
@@ -88,13 +88,13 @@ def get_nara_station_configs() -> list[StationConfig]:
         ),
         StationConfig(
             zone_name="南部区域",
-            station_id="64416",
+            station_id="64227",
             station_name="風屋",
             prefecture_code="290000",
             warning_area_code="290020",
             prec_no="64",
             block_no="1228",
-        ),
+        )
     ]
 
 
