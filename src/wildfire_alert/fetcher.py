@@ -57,7 +57,7 @@ def get_nara_station_configs() -> list[StationConfig]:
             prefecture_code="290000",
             warning_area_code="290010",
             prec_no="64",
-            block_no="0631",
+            block_no="0630",
         ),
         StationConfig(
             zone_name="北部区域",
@@ -84,7 +84,7 @@ def get_nara_station_configs() -> list[StationConfig]:
             prefecture_code="290000",
             warning_area_code="290020",
             prec_no="64",
-            block_no="1262",
+            block_no="0957",
         ),
         StationConfig(
             zone_name="南部区域",

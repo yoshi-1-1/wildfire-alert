@@ -151,70 +151,147 @@ def _evaluate_warning_reasons(
     return reasons
 
 
-def evaluate_wildfire_alert(
+def _build_reach_note(
     obs: WeatherObservation,
     criteria: AlertCriteria,
+    level: AlertLevel,
+    in_season: bool,
+    advisory_reasons: list[str],
+) -> str | None:
+    """Build an operational 'reach' note showing proximity to alert thresholds."""
+    if not in_season:
+        if advisory_reasons:
+            return "期間外（※気象条件は注意報基準に到達）"
+        return None
+
+    if level == AlertLevel.ADVISORY:
+        if criteria.warning_requires_gale_advisory and not obs.is_gale_advisory:
+            return "警報リーチ（強風注意報の発表で警報へ移行）"
+        return None
+
+    if level == AlertLevel.NORMAL:
+        if (
+            criteria.precip_3d_max_mm is not None
+            and obs.precip_3d_mm is not None
+            and obs.precip_3d_mm <= criteria.precip_3d_max_mm
+        ):
+            hints: list[str] = []
+            if (
+                criteria.precip_30d_max_mm is not None
+                and obs.precip_30d_mm is not None
+            ):
+                diff_30d = obs.precip_30d_mm - criteria.precip_30d_max_mm
+                if 0 < diff_30d <= 10.0:
+                    hints.append(f"前30日降水量あと-{diff_30d:.1f}mm")
+            if (
+                criteria.advisory_requires_dry_advisory
+                and not obs.is_dry_advisory
+            ):
+                hints.append("乾燥注意報の発表")
+            if hints:
+                return f"注意報リーチ（前3日条件達成／{' または '.join(hints)}で発令）"
+
+    return None
+
+
+def _make_result(
+    obs: WeatherObservation,
+    criteria: AlertCriteria,
+    level: AlertLevel,
+    reasons: list[str],
+    in_season: bool,
+    reach_note: str | None = None,
 ) -> EvaluationResult:
-    """Evaluate a weather observation against municipal alert criteria."""
-    # 1. 発令期間チェック
-    if not _is_in_season(
-        obs.observed_at, criteria.season_start, criteria.season_end
-    ):
-        return EvaluationResult(
-            municipality_name=criteria.municipality_name,
-            zone_name=obs.zone_name,
-            station_id=obs.station_id,
-            station_name=obs.station_name,
-            evaluated_at=obs.observed_at,
-            level=AlertLevel.NORMAL,
-            reasons=["発令対象期間外"],
-        )
-
-    # 2. 除外・解除条件チェック
-    exclusion_reason = _check_exclusions(obs, criteria)
-    if exclusion_reason is not None:
-        return EvaluationResult(
-            municipality_name=criteria.municipality_name,
-            zone_name=obs.zone_name,
-            station_id=obs.station_id,
-            station_name=obs.station_name,
-            evaluated_at=obs.observed_at,
-            level=AlertLevel.NORMAL,
-            reasons=[exclusion_reason],
-        )
-
-    # 3. 注意報条件チェック
-    advisory_reasons = _evaluate_advisory_reasons(obs, criteria)
-    if not advisory_reasons:
-        return EvaluationResult(
-            municipality_name=criteria.municipality_name,
-            zone_name=obs.zone_name,
-            station_id=obs.station_id,
-            station_name=obs.station_name,
-            evaluated_at=obs.observed_at,
-            level=AlertLevel.NORMAL,
-            reasons=["発令基準に該当なし"],
-        )
-
-    # 4. 警報への引き上げチェック
-    warning_reasons = _evaluate_warning_reasons(obs, criteria)
-    if warning_reasons:
-        return EvaluationResult(
-            municipality_name=criteria.municipality_name,
-            zone_name=obs.zone_name,
-            station_id=obs.station_id,
-            station_name=obs.station_name,
-            evaluated_at=obs.observed_at,
-            level=AlertLevel.WARNING,
-            reasons=advisory_reasons + warning_reasons,
-        )
-
+    """Construct EvaluationResult populated with observed evidence metrics."""
     return EvaluationResult(
         municipality_name=criteria.municipality_name,
         zone_name=obs.zone_name,
         station_id=obs.station_id,
         station_name=obs.station_name,
         evaluated_at=obs.observed_at,
-        level=AlertLevel.ADVISORY,
-        reasons=advisory_reasons,
+        level=level,
+        reasons=reasons,
+        precip_today_mm=obs.precip_today_mm,
+        precip_3d_mm=obs.precip_3d_mm,
+        precip_30d_mm=obs.precip_30d_mm,
+        precip_3d_max_mm=criteria.precip_3d_max_mm,
+        precip_30d_max_mm=criteria.precip_30d_max_mm,
+        is_dry_advisory=obs.is_dry_advisory,
+        is_gale_advisory=obs.is_gale_advisory,
+        has_snow_cover=obs.has_snow_cover,
+        is_in_season=in_season,
+        reach_note=reach_note,
+    )
+
+
+def evaluate_wildfire_alert(
+    obs: WeatherObservation,
+    criteria: AlertCriteria,
+) -> EvaluationResult:
+    """Evaluate a weather observation against municipal alert criteria."""
+    in_season = _is_in_season(
+        obs.observed_at, criteria.season_start, criteria.season_end
+    )
+    advisory_reasons = _evaluate_advisory_reasons(obs, criteria)
+
+    # 1. 発令期間チェック
+    if not in_season:
+        reach_note = _build_reach_note(
+            obs, criteria, AlertLevel.NORMAL, in_season, advisory_reasons
+        )
+        return _make_result(
+            obs,
+            criteria,
+            AlertLevel.NORMAL,
+            ["発令対象期間外"],
+            in_season,
+            reach_note,
+        )
+
+    # 2. 除外・解除条件チェック
+    exclusion_reason = _check_exclusions(obs, criteria)
+    if exclusion_reason is not None:
+        return _make_result(
+            obs,
+            criteria,
+            AlertLevel.NORMAL,
+            [exclusion_reason],
+            in_season,
+        )
+
+    # 3. 注意報条件チェック
+    if not advisory_reasons:
+        reach_note = _build_reach_note(
+            obs, criteria, AlertLevel.NORMAL, in_season, advisory_reasons
+        )
+        return _make_result(
+            obs,
+            criteria,
+            AlertLevel.NORMAL,
+            ["発令基準に該当なし"],
+            in_season,
+            reach_note,
+        )
+
+    # 4. 警報への引き上げチェック
+    warning_reasons = _evaluate_warning_reasons(obs, criteria)
+    if warning_reasons:
+        return _make_result(
+            obs,
+            criteria,
+            AlertLevel.WARNING,
+            advisory_reasons + warning_reasons,
+            in_season,
+        )
+
+    reach_note = _build_reach_note(
+        obs, criteria, AlertLevel.ADVISORY, in_season, advisory_reasons
+    )
+    return _make_result(
+        obs,
+        criteria,
+        AlertLevel.ADVISORY,
+        advisory_reasons,
+        in_season,
+        reach_note,
     )

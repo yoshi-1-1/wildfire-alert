@@ -92,3 +92,15 @@ class EvaluationResult(BaseModel):
     evaluated_at: datetime
     level: AlertLevel
     reasons: list[str] = Field(default_factory=list)
+
+    # 実測値と基準値のスナップショット（サマリー・通知出力用）
+    precip_today_mm: float = 0.0
+    precip_3d_mm: float | None = None
+    precip_30d_mm: float | None = None
+    precip_3d_max_mm: float | None = None
+    precip_30d_max_mm: float | None = None
+    is_dry_advisory: bool = False
+    is_gale_advisory: bool = False
+    has_snow_cover: bool = False
+    is_in_season: bool = True
+    reach_note: str | None = None

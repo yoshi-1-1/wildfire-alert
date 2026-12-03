@@ -126,16 +126,46 @@ def summarize_zone_levels(
     return zone_levels
 
 
+def _format_precip_metric(
+    actual: float | None,
+    threshold: float | None,
+) -> str:
+    """Format observed precipitation value alongside its threshold."""
+    actual_str = f"{actual:.1f}mm" if actual is not None else "欠測"
+    if threshold is not None:
+        return f"{actual_str}(基準<={threshold:.1f})"
+    return actual_str
+
+
+def _format_season_line(
+    criteria: AlertCriteria,
+    results: list[EvaluationResult],
+) -> str:
+    """Format configured active season and current in-season status."""
+    if criteria.season_start is None or criteria.season_end is None:
+        return "発令対象期間: 通年"
+
+    period = (
+        f"{criteria.season_start.month}/{criteria.season_start.day}〜"
+        f"{criteria.season_end.month}/{criteria.season_end.day}"
+    )
+    if not results:
+        return f"発令対象期間: {period}"
+    status = "期間内" if results[0].is_in_season else "期間外"
+    return f"発令対象期間: {period}（現在: {status}）"
+
+
 def format_report(
     criteria: AlertCriteria,
     observed_at: datetime,
     results: list[EvaluationResult],
 ) -> str:
-    """Format station and zone-level evaluation results for CLI display."""
+    """Format station and zone-level evaluation results for CLI and webhooks."""
     jst_str = observed_at.astimezone(JST).strftime("%Y-%m-%d %H:%M JST")
     lines: list[str] = [
         f"=== 林野火災注意報・警報 判定レポート ({criteria.municipality_name}) ===",
         f"観測基準日時: {jst_str}",
+        _format_season_line(criteria, results),
         "",
         "【区域別 サマリー】",
     ]
@@ -143,16 +173,35 @@ def format_report(
     zone_levels = summarize_zone_levels(results)
 
     for zone_name, level in zone_levels.items():
-        lines.append(f"  - {zone_name}: {LEVEL_LABELS[level]}")
+        lines.append(f"- **{zone_name}**: {LEVEL_LABELS[level]}")
 
     lines.append("")
-    lines.append("【観測所別 詳細】")
+    lines.append("【観測所別 エビデンス詳細】")
     for res in results:
-        reasons_str = " / ".join(res.reasons) if res.reasons else "-"
-        lines.append(
-            f"  [{res.zone_name}] {res.station_name}({res.station_id}): "
-            f"{LEVEL_LABELS[res.level]} -> {reasons_str}"
+        p3_str = _format_precip_metric(res.precip_3d_mm, res.precip_3d_max_mm)
+        p30_str = _format_precip_metric(
+            res.precip_30d_mm, res.precip_30d_max_mm
         )
+        dry_str = "発表中" if res.is_dry_advisory else "なし"
+        gale_str = "発表中" if res.is_gale_advisory else "なし"
+        snow_str = "あり" if res.has_snow_cover else "なし"
+        reasons_str = " / ".join(res.reasons) if res.reasons else "-"
+
+        lines.append("")
+        lines.append(
+            f"**[{res.zone_name}] {res.station_name} ({res.station_id})** : "
+            f"{LEVEL_LABELS[res.level]}"
+        )
+        lines.append(
+            f"- 降水量: 当日 {res.precip_today_mm:.1f}mm / "
+            f"前3日 {p3_str} / 前30日 {p30_str}"
+        )
+        lines.append(
+            f"- 注意報: 乾燥[{dry_str}] / 強風[{gale_str}] / 積雪[{snow_str}]"
+        )
+        lines.append(f"- 判定根拠: {reasons_str}")
+        if res.reach_note:
+            lines.append(f"- 警戒状況: {res.reach_note}")
 
     lines.append("")
     lines.append("出典: 気象庁ホームページ（気象庁データを加工して作成）")

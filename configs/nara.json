@@ -3,8 +3,14 @@
   "prefecture_code": "290000",
   "prec_no": "64",
   "criteria": {
-    "season_start": { "month": 1, "day": 1 },
-    "season_end": { "month": 5, "day": 31 },
+    "season_start": {
+      "month": 1,
+      "day": 1
+    },
+    "season_end": {
+      "month": 5,
+      "day": 31
+    },
     "exclude_if_snow_cover": true,
     "exclude_today_precip_min_mm": 1.0,
     "precip_3d_max_mm": 1.0,
@@ -13,11 +19,47 @@
     "warning_requires_gale_advisory": true
   },
   "stations": [
-    { "zone_name": "北部区域", "station_id": "64036", "station_name": "奈良", "block_no": "47780", "warning_area_code": "290010" },
-    { "zone_name": "北部区域", "station_id": "64186", "station_name": "針", "block_no": "0631", "warning_area_code": "290010" },
-    { "zone_name": "北部区域", "station_id": "64251", "station_name": "大宇陀", "block_no": "0633", "warning_area_code": "290010" },
-    { "zone_name": "南部区域", "station_id": "64306", "station_name": "五條", "block_no": "0635", "warning_area_code": "290020" },
-    { "zone_name": "南部区域", "station_id": "64396", "station_name": "上北山", "block_no": "1262", "warning_area_code": "290020" },
-    { "zone_name": "南部区域", "station_id": "64416", "station_name": "風屋", "block_no": "1228", "warning_area_code": "290020" }
+    {
+      "zone_name": "北部区域",
+      "station_id": "64036",
+      "station_name": "奈良",
+      "block_no": "47780",
+      "warning_area_code": "290010"
+    },
+    {
+      "zone_name": "北部区域",
+      "station_id": "64186",
+      "station_name": "針",
+      "block_no": "0630",
+      "warning_area_code": "290010"
+    },
+    {
+      "zone_name": "北部区域",
+      "station_id": "64251",
+      "station_name": "大宇陀",
+      "block_no": "0633",
+      "warning_area_code": "290010"
+    },
+    {
+      "zone_name": "南部区域",
+      "station_id": "64306",
+      "station_name": "五條",
+      "block_no": "0635",
+      "warning_area_code": "290020"
+    },
+    {
+      "zone_name": "南部区域",
+      "station_id": "64396",
+      "station_name": "上北山",
+      "block_no": "0957",
+      "warning_area_code": "290020"
+    },
+    {
+      "zone_name": "南部区域",
+      "station_id": "64416",
+      "station_name": "風屋",
+      "block_no": "1228",
+      "warning_area_code": "290020"
+    }
   ]
 }
