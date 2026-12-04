@@ -1,0 +1,69 @@
+name: Wildfire Alert Scheduled Check
+
+on:
+  schedule:
+    # 毎日 JST 07:00（UTC 22:00）および JST 17:00（UTC 08:00）に自動実行
+    - cron: "0 22,8 * * *"
+  # GitHub の Actions タブから手動で疎通テストするためのトリガー
+  workflow_dispatch:
+    inputs:
+      notify_all:
+        description: "基準未達（NORMAL）の場合でもテスト通知を送信する"
+        required: false
+        default: false
+        type: boolean
+
+# 最小権限の原則：リポジトリへの書き込み権限を付与しない
+permissions:
+  contents: read
+
+jobs:
+  check-and-notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: Restore precipitation history cache
+        id: precip-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/precip_history.json
+          key: precip-history-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            precip-history-${{ github.ref_name }}-
+
+      - name: Run wildfire-alert check
+        env:
+          WILDFIRE_WEBHOOK_URL: ${{ secrets.WILDFIRE_WEBHOOK_URL }}
+          NOTIFY_ALL: ${{ github.event.inputs.notify_all }}
+        run: |
+          mkdir -p data
+          EXTRA_ARGS=""
+          if [ "$NOTIFY_ALL" = "true" ]; then
+            EXTRA_ARGS="--notify-all"
+          fi
+          python -m wildfire_alert.main \
+            --config configs/nara.json \
+            --history data/precip_history.json \
+            $EXTRA_ARGS
+
+      - name: Save updated precipitation history cache
+        if: always() && hashFiles('data/precip_history.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/precip_history.json
+          key: precip-history-${{ github.ref_name }}-${{ github.run_id }}
