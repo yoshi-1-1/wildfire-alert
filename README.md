@@ -46,6 +46,7 @@ flowchart LR
     JMA_JSON --> Runner
     JMA_HTML --> Runner
     Runner -->|基準到達時のみプッシュ| Webhook
+```
 
 ### 設計上の意思決定
 
