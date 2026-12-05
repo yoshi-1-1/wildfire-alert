@@ -1,10 +1,7 @@
-name: Wildfire Alert Scheduled Check
+name: Wildfire Alert Daily Check
 
 on:
-  schedule:
-    # 動作確認用：30分おきに自動実行（正時混雑を避けて毎時13分・43分）
-    - cron: "13,43 * * * *"
-  # GitHub の Actions タブから手動で疎通テストするためのトリガー
+  # GAS の時間主導型トリガー（API）および GitHub Actions 画面からの手動実行用
   workflow_dispatch:
     inputs:
       notify_all:
