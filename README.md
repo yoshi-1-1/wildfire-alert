@@ -26,12 +26,16 @@
 
 ```mermaid
 flowchart LR
+    subgraph Scheduler["外部スケジューラ（定時トリガー）"]
+        GAS["Google Apps Script<br/>(JST 07:00台 / 17:00台)"]
+    end
+
     subgraph External["外部公開データ（気象庁）"]
         JMA_JSON["防災情報 JSON<br/>(実況降水量・注意報)"]
         JMA_HTML["過去統計表 HTML<br/>(官署5桁 / アメダス4桁)"]
     end
 
-    subgraph GitHub["GitHub Actions（定期実行: JST 07:00 / 17:00）"]
+    subgraph GitHub["GitHub Actions（daily-check.yml）"]
         Config["configs/*.json<br/>(自治体条例・観測所定義)"]
         Cache[("actions/cache<br/>(data/precip_history.json)")]
         Runner["wildfire-alert CLI<br/>(fetcher / evaluator / notifier)"]
@@ -43,6 +47,7 @@ flowchart LR
         Webhook["Discord / Slack / ntfy.sh<br/>(モバイル端末等で即時受信)"]
     end
 
+    GAS -->|workflow_dispatch<br/>最小権限 PAT| Runner
     JMA_JSON --> Runner
     JMA_HTML --> Runner
     Runner -->|基準到達時のみプッシュ| Webhook
@@ -52,8 +57,8 @@ flowchart LR
 
 1. **庁内ネットワークに入り込まない疎結合設計**:
    庁内LANや閉域網への接続・常駐を一切行わず、公開されている気象庁オープンデータのみを外部環境（GitHub Actions）で取得・判定し、既存のメッセージ基盤へ Webhook 通知する構成としました。庁内インフラへの影響やセキュリティ審査の負荷を抑えつつ、職員のスマートフォン等で基準到達を即時把握できます。
-2. **サーバー維持コストゼロのステートレス指向運用**:
-   専用サーバー（VPSやクラウドインスタンス）を常時稼働させる場合、OSのセキュリティパッチ適用・死活監視・月額コストが発生します。GitHub Actions の定期実行（`schedule.yml`）と `actions/cache` による降水量履歴の世代管理を組み合わせることで、インフラ維持費ゼロ・最小権限（`permissions: contents: read`）での自動運用を実現しています。また、キャッシュが期限切れや破損で消失した場合でも、初回起動時の過去30日自動補完ロジックにより自己修復します。
+2. **サーバー維持コストゼロのステートレス運用と外部スケジューラ分離**:
+   専用サーバー（VPSやクラウドインスタンス）を常時稼働させる場合、OSのセキュリティパッチ適用・死活監視・月額コストが発生します。本ツールは GitHub Actions（`daily-check.yml`）と `actions/cache` による降水量履歴の世代管理を組み合わせることで、インフラ維持費ゼロ・最小権限（`permissions: contents: read`）での運用を実現しています。また、GitHub Actions ネイティブの `schedule`（cron）は共用ランナー負荷による大幅遅延やスキップが発生しうるため、定時発火の責務を Google Apps Script（GAS）の時間主導型トリガーへ分離し、単一リポジトリ限定の Fine-grained PAT（`Actions: Read and write` のみ付与）を用いて REST API（`workflow_dispatch`）から確実にキックする疎結合構成を採用しました。なお、キャッシュが期限切れや破損で消失した場合でも、初回起動時の過去30日自動補完ロジックにより自己修復します。
 3. **UIを持たない CLI ＋ Webhook 通知への絞り込み（引き算の設計）**:
    Webダッシュボードを独自に構築・ホスティングすると認証管理や画面保守の負債が増えるため、本ツールは判定と通知のバックエンド処理に徹し、通知受信側の既存アプリ（Discord / Slack / ntfy.sh）をそのまま UI として活用する設計としています。
 4. **自治体条例の外部JSON分離と観測所種別の自動判別**:
@@ -146,16 +151,17 @@ PYTHONPATH=src python3 -m wildfire_alert.main --config configs/nara.json
 
    *(※ CLI引数 `--webhook-url` を指定した場合は `.env` や環境変数より優先されます)*
 
-### 5. GitHub Actions で毎日自動実行する（サーバーレス運用）
+### 5. GitHub Actions で自動実行する（サーバーレス運用）
 
-同梱のワークフロー（`.github/workflows/schedule.yml`）を利用すると、ローカルPCを起動していなくても **毎日 JST 07:00 と 17:00** に自動判定・通知が実行されます。
+同梱のワークフロー（`.github/workflows/daily-check.yml`）を利用すると、ローカルPCを起動していなくてもクラウド上で自動判定・通知が実行されます。本ワークフローは `workflow_dispatch` をエントリポイントとしており、GitHub 画面からの手動実行および外部スケジューラ（Google Apps Script 等）からの API 呼び出しによる定時自動実行（毎日 JST 07:00台・17:00台）に対応しています。
 
 1. 本リポジトリを Fork（またはテンプレート利用）します。
 2. リポジトリの **Settings ＞ Secrets and variables ＞ Actions** を開き、**New repository secret** から以下を登録します。
    - **Name**: `WILDFIRE_WEBHOOK_URL`
    - **Secret**: 通知先の Webhook URL（改行を含めず 1 行で登録してください）
-3. **Actions** タブから **Wildfire Alert Scheduled Check** を有効化します。
+3. **Actions** タブから **Wildfire Alert Daily Check** を有効化します。
 4. 動作確認を行う場合は、同画面の **Run workflow** から「基準未達（NORMAL）の場合でもテスト通知を送信する」にチェックを入れて手動実行します。
+5. 定時自動実行を行う場合は、対象リポジトリのみに限定した Fine-grained PAT（`Actions: Read and write`）を発行し、外部スケジューラ（GAS の時間主導型トリガー等）から `POST /repos/{owner}/{repo}/actions/workflows/daily-check.yml/dispatches` を呼び出します。
 
 > **運用仕様**: 実行タイムアウトは `3分` に設定されており、異常時は即座に終了します。過去30日分の降水量履歴（`data/precip_history.json`）は `actions/cache` により実行ごとに世代保存・復元され、万が一キャッシュが消えた場合も気象庁データから自動で再構築されます。
 
