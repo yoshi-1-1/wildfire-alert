@@ -2,7 +2,7 @@ name: Wildfire Alert Scheduled Check
 
 on:
   schedule:
-    # 毎日 JST 07:00（UTC 22:00）および JST 17:00（UTC 08:00）に自動実行
+    # 毎日 JST 07:17（UTC 22:17）および JST 17:17（UTC 08:17）に自動実行
     - cron: "17 22,8 * * *"
   # GitHub の Actions タブから手動で疎通テストするためのトリガー
   workflow_dispatch:
