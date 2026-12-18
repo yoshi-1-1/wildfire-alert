@@ -28,11 +28,12 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
+          cache-dependency-path: requirements.txt
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -e .
+          pip install --require-hashes -r requirements.txt
+          pip install --no-deps -e .
 
       - name: Restore precipitation history cache
         id: precip-cache

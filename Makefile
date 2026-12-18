@@ -8,10 +8,10 @@ CONFIG = configs/nara.json
 # 1. 仮想環境の作成と編集可能モードでの一括インストール
 install: $(VENV)/bin/activate
 
-$(VENV)/bin/activate: pyproject.toml
+$(VENV)/bin/activate: pyproject.toml requirements-dev.txt
 	python3 -m venv $(VENV)
-	$(PIP) install --upgrade pip
-	$(PIP) install -e ".[dev]"
+	$(PIP) install --require-hashes -r requirements-dev.txt
+	$(PIP) install --no-deps -e .
 	@touch $(VENV)/bin/activate
 
 # 2. 判定プログラムの実行（デフォルトは奈良県広域の設定ファイルを使用）
