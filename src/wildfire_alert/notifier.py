@@ -79,6 +79,26 @@ def _to_ascii_title(title: str) -> str:
     return enc.decode("ascii").strip() or "Wildfire Alert"
 
 
+def redact_webhook_url(webhook_url: str) -> str:
+    """Return a log-safe URL with credentials, path, and query redacted."""
+    parsed = urlparse(webhook_url)
+    if parsed.scheme in ("http", "https") and parsed.hostname:
+        try:
+            port = f":{parsed.port}" if parsed.port else ""
+        except ValueError:
+            port = ""
+        return f"{parsed.scheme}://{parsed.hostname}{port}/***"
+    return "<redacted>"
+
+
+def _sanitize_error_detail(detail: str, webhook_url: str) -> str:
+    """Replace raw webhook URL occurrences in error detail text."""
+    redacted = redact_webhook_url(webhook_url)
+    if webhook_url:
+        return detail.replace(webhook_url, redacted)
+    return detail
+
+
 def send_webhook(
     webhook_url: str,
     title: str,
@@ -90,7 +110,7 @@ def send_webhook(
     ok_scheme = parsed.scheme in ("http", "https")
     if not ok_scheme or not parsed.netloc:
         raise NotificationError(
-            f"Invalid webhook URL: {webhook_url}"
+            "Invalid webhook URL (expected http:// or https:// with host)"
         )
     payload, ctype = build_payload(
         webhook_url, title, message
@@ -108,6 +128,7 @@ def send_webhook(
         headers=headers,
         method="POST",
     )
+    redacted_url = redact_webhook_url(webhook_url)
     try:
         with urllib.request.urlopen(
             req, timeout=timeout
@@ -115,9 +136,14 @@ def send_webhook(
             status = getattr(resp, "status", 200)
             if status >= 400:
                 raise NotificationError(
-                    f"HTTP error: {status}"
+                    f"Webhook HTTP error {status} ({redacted_url})"
                 )
-    except urllib.error.URLError as exc:
+    except urllib.error.HTTPError as exc:
         raise NotificationError(
-            f"Webhook failed: {exc}"
-        ) from exc
+            f"Webhook HTTP error {exc.code} ({redacted_url})"
+        ) from None
+    except urllib.error.URLError as exc:
+        reason = _sanitize_error_detail(str(exc.reason), webhook_url)
+        raise NotificationError(
+            f"Webhook failed ({redacted_url}): {reason}"
+        ) from None
